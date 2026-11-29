@@ -33,10 +33,10 @@ test('SEC-004: con http fuera de local/testing advierte una vez, sin el token, y
 test('SEC-004: una IP publica por http advierte y una URL sin esquema advierte con mensaje claro', function () {
     app()->detectEnvironment(fn () => 'production');
 
-    insecureClient('http://203.0.113.10')->post('track', ['event' => 'x']);
+    insecureClient('http://8.8.8.8')->post('track', ['event' => 'x']);
     insecureClient('smartmailto-sec004-e.example.com')->post('track', ['event' => 'x']);
 
-    Log::shouldHaveReceived('warning')->withArgs(fn (string $message) => str_contains($message, 'http://203.0.113.10'))->once();
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $message) => str_contains($message, 'http://8.8.8.8'))->once();
     Log::shouldHaveReceived('warning')->withArgs(fn (string $message) => str_contains($message, 'has no scheme'))->once();
 });
 

@@ -315,7 +315,7 @@ php artisan migrate
 SMARTMAILTO_OUTBOX_ENABLED=true
 SMARTMAILTO_OUTBOX_CONNECTION=           # la conexion de tus transacciones (vacio = la default)
 SMARTMAILTO_ALERTS_MAIL_TO=soporte@agavesoft.com.mx
-SMARTMAILTO_ALERTS_MAILER=ses                      # obligatorio si MAIL_MAILER=smartmailto (vacio = MAIL_MAILER)
+# SMARTMAILTO_ALERTS_MAILER=ses                    # solo si MAIL_MAILER=smartmailto (vacio = MAIL_MAILER)
 SMARTMAILTO_ALERTS_TEAMS_WEBHOOK_URL=https://...   # webhook de un flujo de Workflows de Power Automate
 ```
 

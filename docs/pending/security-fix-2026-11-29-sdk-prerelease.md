@@ -13,8 +13,8 @@ issue-numero: ''
 issue-creado: false                  # lo crea el PE (gh issue create bloqueado en headless); resumen ejecutivo abajo
 audit-reporte: docs/security/SECURITY_AUDIT_2026_11_29.md
 audit-version-skill: 0.6.0
-audit-id-set: [SEC-001, SEC-003, SEC-004, SEC-006, SEC-008, SEC-009, SEC-010, SEC-011]
-audit-id-set-excluidos: [SEC-002, SEC-005, SEC-006-cambio-default, SEC-012]
+audit-id-set: [SEC-001, SEC-003, SEC-004, SEC-006, SEC-008, SEC-009, SEC-010, SEC-011]   # SEC-006 y SEC-008 parciales (ver cuerpo)
+audit-id-set-excluidos: [SEC-002, SEC-005, SEC-012]
 critical-incident: false
 pre-check-patching-warning: false
 hallazgos-rebotados-a-patching: [SEC-007]
@@ -53,10 +53,11 @@ Suite final: **206/206 en verde** (186 previas + 20 nuevas). Se corrio `/code-re
 
 ## Plan aprobado
 
-Una sola fase, aprobada por la politica del PE (decision 1). Reconciliacion:
+Una sola fase, aprobada por la politica del PE (decision 1). Reconciliacion (los 12 hallazgos quedaron `pendiente`, salvo SEC-007, que rebota a patching):
 - Es el primer audit del repo.
-- No hay hallazgos en backlog ni ramas `security/` previas.
-- No hay PRs con `SEC-0xx`: no se consulto `gh pr list`, porque el repo nunca tuvo un security-fix antes de este audit.
+- **Backlog:** grep de `audit-id: SEC-` en el clon local de `smartmailto-conocimiento/backlog/` (8 items): sin coincidencias.
+- **PRs mergeados:** `gh pr list --state merged --search "SEC-"` solo devuelve el #25, que es el propio reporte del audit, no una remediacion.
+- **Ramas o marcadores `security/` previos:** ninguno en `docs/pending/`.
 
 | ID | Severidad | OWASP | Archivo | Decision | Esfuerzo |
 |---|---|---|---|---|---|
@@ -94,7 +95,9 @@ Una sola fase, aprobada por la politica del PE (decision 1). Reconciliacion:
   - En ese caso se registra un error en el log que apunta a la variable nueva.
   - Con Teams, el aviso sale solo por Teams. Sin Teams, queda como "sin canales": solo log y el escalon avanza, con un error por escalon y no en cada pasada.
   - Los rechazos 422 y el "recuperado" siguen saliendo por ese mailer, porque Smartmailto esta respondiendo.
-- **Compatibilidad:** las apps que no usan el mailer `smartmailto` no ven ningun cambio. Las que si lo usan dejan de recibir un aviso falso, que antes quedaba atascado en el mismo outbox y se contaba como enviado.
+- **Compatibilidad:** las apps que no usan el mailer `smartmailto` no ven ningun cambio. Las que si lo usan dejan de recibir un aviso que antes quedaba atascado en el mismo outbox y se contaba como enviado.
+  - **Cambio visible:** antes, ese aviso de caida si les llegaba, pero tarde: salia cuando Smartmailto se recuperaba y drenaba el outbox. Ahora no sale por correo; queda en el log y, con Teams, sale por Teams. Por correo reciben el "recuperado".
+  - Por eso la nota de actualizacion pide `SMARTMAILTO_ALERTS_MAILER` o Teams.
 - **Pruebas** (`tests/Feature/OutboxTest.php`), 4 nuevas:
   - Sin Teams, el aviso no entra al outbox y el error sale una vez por escalon; con `alerts.mailer=array`, el siguiente escalon sale por correo.
   - Con Teams, el aviso sale solo por Teams.
@@ -110,7 +113,7 @@ Una sola fase, aprobada por la politica del PE (decision 1). Reconciliacion:
   - El mensaje no incluye el token ni la ruta.
   - Se omite en los ambientes `local`/`testing` y en hosts que no salen a internet: loopback, IPs privadas o reservadas, nombres sin punto (servicios Docker/K8s), `*.test`, `*.localhost` y `*.internal`.
   - **No bloquea:** rechazar podria romper a un consumidor que use http en una red interna (regla del PE).
-- **Pruebas** (`tests/Feature/ClientSecurityTest.php`, nuevo, 14 casos): http publico advierte una sola vez y sin el token, una IP publica advierte, una URL sin esquema advierte, https no advierte, y los hosts y ambientes locales no advierten. En todos los casos la llamada se hace.
+- **Pruebas** (`tests/Feature/ClientSecurityTest.php`, nuevo, 14 casos): http publico advierte una sola vez y sin el token, una IP publica (`8.8.8.8`, sin red por `Http::fake`) advierte, una URL sin esquema advierte, https no advierte, y los hosts y ambientes locales no advierten. En todos los casos la llamada se hace.
 
 #### SEC-006 — `alerts.mail_to` por default a soporte de Agavesoft (Bajo) — documentado; cambio de default diferido
 
@@ -200,4 +203,4 @@ Se corrio `/code-review` con esfuerzo medio sobre el diff `0879a6b..HEAD`. Dio 7
 
 ## Suite final
 
-`correr-pruebas.ps1` (carril L13 / PHP 8.4), 2026-11-29 09:11 (America/Mexico_City): **206 pruebas, 206 pasaron, 0 fallaron** (2605 aserciones). Linea base del patching: 186. Nuevas: 20 (DeliveryTest +2, OutboxTest +4, ClientSecurityTest +14). Salida: `.headless-logs/sm-prerelease-sdk-fix/pruebas-20261129-091123.txt`.
+`correr-pruebas.ps1` (carril L13 / PHP 8.4), 2026-11-29 09:14 (America/Mexico_City): **206 pruebas, 206 pasaron, 0 fallaron** (2605 aserciones). Linea base del patching: 186. Nuevas: 20 (DeliveryTest +2, OutboxTest +4, ClientSecurityTest +14). Ninguna prueba previa se modifico ni se borro. Salida: `.headless-logs/sm-prerelease-sdk-fix/pruebas-20261129-091443.txt`.
