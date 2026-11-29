@@ -364,6 +364,7 @@ DB::transaction(function () use ($order) {
 - Canales: correo (`alerts.mail_to`, con `alerts.mailer` o, si esta vacio, el mailer default de tu app) y Teams (`alerts.teams_webhook_url`, tarjeta adaptable). Siempre quedan tambien en el log. Un escalon que no sale por ningun canal se reintenta en la siguiente pasada.
 - **Si tu app usa `MAIL_MAILER=smartmailto`** (Fase 0), define `SMARTMAILTO_ALERTS_MAILER` con un mailer independiente (`ses`, `smtp`) o configura Teams: la alerta de "Smartmailto no responde" no puede salir por Smartmailto. El SDK no manda el correo por un mailer con el transporte `smartmailto` (directo, primario de un `failover` o dentro de un `roundrobin`), lo registra como error en el log y no lo cuenta como avisado.
 - Sin datos personales: conteos, edades, llaves y codigos de error.
+- **Destino por default:** si no defines `SMARTMAILTO_ALERTS_MAIL_TO`, las alertas van a `soporte@agavesoft.com.mx` (soporte de Agavesoft). Eso manda a un tercero el nombre de tu app, conteos, llaves de idempotencia, event ids, link ids y codigos de error. Si tu app no es de Agavesoft, define tu propio destino. No armes llaves con correos ni otros datos personales.
 
 **Adjuntos con el outbox (J12):** hasta **1 MB** por archivo van dentro del mensaje (cifrados en la fila). Uno mas grande va por URL firmada que Smartmailto descarga al aceptar el envio:
 
@@ -785,6 +786,12 @@ Smartmailto::forget(Identity::guest('ana@example.com')); // borrado ARCO; true s
 ```
 
 Cada consulta queda registrada en la bitacora de acceso del proyecto.
+
+**Cuidados en tu app:**
+
+- `SmartmailtoDeliveryFailed::$response` y `SmartmailtoException::$response` traen el cuerpo completo del rechazo del servidor, que puede repetir correos o valores enviados. No los mandes completos al log ni a un sistema externo.
+- `send(attachments: ['ruta'])` lee ese archivo del disco del servidor. Pasa solo rutas que arma tu codigo, nunca input del usuario; para archivos subidos usa `Attachment::fromDisk()` con una ruta validada.
+- `Smartmailto::fakePull()` es solo para pruebas: prende el pull, fija un secreto conocido si no hay uno y registra la ruta. Nunca lo llames fuera de la suite.
 
 ### Pruebas en tu app
 

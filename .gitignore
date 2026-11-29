@@ -2,3 +2,7 @@
 composer.lock
 .phpunit.result.cache
 .phpunit.cache/
+.env
+.env.*
+!.env.example
+!.env.testing

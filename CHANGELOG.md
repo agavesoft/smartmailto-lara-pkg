@@ -12,6 +12,7 @@ Remediacion de la auditoria de seguridad `docs/security/SECURITY_AUDIT_2026_11_2
   - Si el mailer resuelto usa el transporte `smartmailto` (directo, primario de un `failover` o en un `roundrobin`), el correo de alerta no se manda, se registra un error en el log y el canal no cuenta como avisado (antes la alerta quedaba en el mismo outbox atascado y el escalon avanzaba como "avisado").
   - **Nota de actualizacion:** si usas `MAIL_MAILER=smartmailto` con el outbox, define `SMARTMAILTO_ALERTS_MAILER` (`ses`, `smtp`) o configura Teams. Sin ninguno de los dos, el escalon se reintenta y registra el error en cada pasada del worker hasta que haya un canal real.
 - **SEC-004 — advertencia si `SMARTMAILTO_API_URL` no es `https`.** Fuera de `local`/`testing` y de hosts locales, el cliente escribe un `warning` en el log (una vez por proceso y URL, sin el token). No bloquea la llamada: ningun consumidor se rompe.
+- **Documentacion (SEC-006, SEC-009, SEC-010, SEC-011) y `.gitignore` (SEC-008):** el README advierte que el destino por default de las alertas es el soporte de Agavesoft (el default no cambia), que `$response` de los eventos de falla puede traer datos enviados, que las rutas de adjuntos deben ser confiables y que `fakePull()` es solo para pruebas. `.gitignore` excluye `.env` y `.env.*` (salvo `.env.example` y `.env.testing`).
 
 ## v2.5.0 — 2026-10-08
 
