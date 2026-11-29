@@ -100,7 +100,7 @@ y la firma de la peticion (`src/Smartmailto.php:745`, `src/Pull/PullSignature.ph
 $expected = 'sha256='.hash_hmac('sha256', $timestamp.'.'.$request->getContent(), $secret);
 ```
 
-- **Que pasa:** la firma cubre solo `"{timestamp}.{cuerpo}"`. El cuerpo (`PullTester::request()`, `src/Testing/PullTester.php:146`) lleva `version`, `op`, `identity`/`cursor` y `project_id`, pero **no** el id de la peticion. Quien capture una peticion de pull valida puede repetirla dentro de ±300 s con otro `X-Smartmailto-Request` inventado: la firma sigue siendo valida y el id es "nuevo" para la cache. La respuesta firmada se liga al id falso, pero el atacante no necesita verificarla: se queda con los contactos, atributos e historial de eventos en el cuerpo.
+- **Que pasa:** la firma cubre solo `"{timestamp}.{cuerpo}"`, y el middleware toma el id **solo del header**: nunca lo compara con nada firmado. Esto vale sin importar que mande el servidor en el cuerpo; segun `PullTester::request()` (`src/Testing/PullTester.php:146`), el cuerpo lleva `version`, `op`, `identity`/`cursor` y `project_id`, sin el id. Quien capture una peticion de pull valida puede repetirla dentro de ±300 s con otro `X-Smartmailto-Request` inventado: la firma sigue siendo valida y el id es "nuevo" para la cache. La respuesta firmada se liga al id falso, pero el atacante no necesita verificarla: se queda con los contactos, atributos e historial de eventos en el cuerpo.
 - **El control prometido no se cumple:** el docblock del middleware dice que "un repetido solo puede ser una peticion grabada". Eso solo es cierto si se repite el mismo id.
 - **Que hace falta para explotarlo:** capturar una peticion firmada (que va por TLS), por ejemplo desde logs de un proxy o WAF que guarden headers y cuerpo, o desde un servidor intermedio comprometido. Por eso es Medio y no Alto.
 - **Recomendacion:** incluir el id en la cadena firmada (`"{timestamp}.{request_id}.{cuerpo}"`, igual que ya se hace en la respuesta) o exigir que el cuerpo traiga `request_id` igual al header. Es un **cambio de contrato pull v1 → v2**, espejo en `smartmailto-lara-manager` (`App\Services\Pull\PullSignature`) y en `tests/Feature/ContractTest.php` de ambos repos. Debe ir como feature de producto, no como fix local.
@@ -117,7 +117,7 @@ if ($mailTo) {
         $sent = true;
 ```
 
-- **Que pasa:** el README recomienda `MAIL_MAILER=smartmailto` (Fase 0) y dice que las alertas salen "con el mailer de tu app" (README:354), sin advertir nada. Si la app consumidora usa el mailer `smartmailto`, la alerta de "Smartmailto no responde" se manda **por Smartmailto**. Con el outbox prendido se convierte en otra fila del mismo outbox atascado; con la cola, en un job que reintenta. Ninguno de los dos lanza excepcion, asi que `$sent = true` y el escalon de alerta avanza como si alguien hubiera sido avisado. Solo Teams (si esta configurado) llega de verdad.
+- **Que pasa:** el README recomienda `MAIL_MAILER=smartmailto` (Fase 0) y dice que las alertas salen "con el mailer de tu app" (README:354), sin advertir nada. Si la app consumidora usa el mailer `smartmailto`, la alerta de "Smartmailto no responde" se manda **por Smartmailto**. Las alertas solo las evalua el worker del outbox, asi que el outbox esta prendido: `sendRaw()` escribe la alerta como otra fila del mismo outbox atascado y no lanza excepcion, asi que `$sent = true` y el escalon de alerta avanza como si alguien hubiera sido avisado. Solo Teams (si esta configurado) llega de verdad.
 - **Impacto:** el monitoreo falla justo cuando hace falta (caida prolongada), y se pierde la ventana para decidir el envio de emergencia.
 - **Recomendacion:** agregar la opcion `alerts.mailer` (mailer explicito, por ejemplo `ses` o `smtp`) y, si el mailer resuelto usa `SmartmailtoTransport`, no contar el correo como enviado y advertirlo en el log (o exigir Teams). Documentarlo en el README.
 
@@ -303,4 +303,4 @@ Puntos donde el skill habria preguntado y como se resolvieron con la politica de
 - Que las ligas de `secrets` sigan vigentes despues de un envio fallido depende de la app que las genera; no se puede determinar desde el SDK.
 - Exposicion via Horizon: aplica solo si la app consumidora lo usa.
 - GDPR no se evaluo: no se sabe si algun consumidor tiene usuarios en la UE.
-- SEC-002 asume que el servidor (`smartmailto-lara-manager`) firma la peticion de pull con la misma formula espejo (`"{timestamp}.{cuerpo}"`), como dicen `PullSignature.php` y las pruebas de contrato de este repo; no se leyo el codigo del servidor.
+- SEC-002 no depende del servidor: aunque el cuerpo real trajera un id, el middleware del SDK no lo compara con el header. No se leyo el codigo del servidor; el arreglo si toca el contrato espejo.
