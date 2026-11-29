@@ -6,7 +6,7 @@ titulo: Patching 2026-11 — sdk-prerelease
 fecha: 2026-11-29
 componente: smartmailto-lara-pkg (agavesoft/smartmailto)
 branch: patching/2026-11-29-SM-PAT-2026-004-sdk-prerelease
-autor: seoane@josesalomon.com
+autor: seoane81@gmail.com
 origen: agave-patching
 modo: scan
 proveedor: github
