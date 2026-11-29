@@ -13,6 +13,9 @@ use Illuminate\Http\Client\Response;
  */
 class SmartmailtoClient
 {
+    /** @var array<string, true> URLs ya advertidas por no usar https (una vez por proceso). */
+    private static array $warnedInsecure = [];
+
     public function __construct(
         private readonly HttpFactory $http,
         private readonly ?string $apiUrl,
@@ -72,6 +75,7 @@ class SmartmailtoClient
         }
 
         $url = rtrim((string) $this->apiUrl, '/').'/api/'.ltrim($path, '/');
+        $this->warnIfInsecure();
 
         try {
             $response = $this->http
@@ -85,6 +89,31 @@ class SmartmailtoClient
         }
 
         return $this->handle($response, $path);
+    }
+
+    /**
+     * SM-SEC-2026-002 (SEC-004): con `http://` el bearer token y los datos viajan en claro. Solo advierte (una vez
+     * por proceso y URL) para no romper a un consumidor; se omite en local/testing y en hosts locales.
+     */
+    private function warnIfInsecure(): void
+    {
+        $apiUrl = trim((string) $this->apiUrl);
+        if (isset(self::$warnedInsecure[$apiUrl])) {
+            return;
+        }
+        self::$warnedInsecure[$apiUrl] = true;
+
+        $scheme = strtolower((string) parse_url($apiUrl, PHP_URL_SCHEME));
+        $host = strtolower(trim((string) parse_url($apiUrl, PHP_URL_HOST), '[]'));
+        $localHost = in_array($host, ['localhost', '::1'], true) || str_starts_with($host, '127.')
+            || str_ends_with($host, '.test') || str_ends_with($host, '.localhost');
+
+        if ($scheme === 'https' || $localHost || ! function_exists('app') || app()->environment('local', 'testing')) {
+            return;
+        }
+
+        // Sin el token ni la ruta: solo esquema y host.
+        app('log')->warning("Smartmailto: SMARTMAILTO_API_URL uses \"{$scheme}://{$host}\" instead of https; the API token and data travel unencrypted.");
     }
 
     /** @return array<string, mixed> */

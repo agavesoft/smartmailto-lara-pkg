@@ -44,6 +44,8 @@ Por default **cada llamada se encola despues del commit** de la transaccion en c
 - Los jobs encolados en claro por una version anterior del SDK se siguen procesando.
 - `failed_jobs` no tiene retencion: programa `php artisan queue:prune-failed --hours=...`. El borrado ARCO del SDK (`smartmailto:outbox:prune --contact`) no alcanza `jobs`/`failed_jobs`; si una persona pide cancelacion, purga tambien sus jobs fallidos (o vacia `failed_jobs`).
 
+**`SMARTMAILTO_API_URL` debe ser `https://`.** Con `http://` el token y los datos viajan en claro: fuera de los ambientes `local`/`testing` y de hosts locales (`localhost`, `127.*`, `::1`, `*.test`, `*.localhost`) el SDK escribe una advertencia en el log (una vez por proceso, sin el token). La llamada no se bloquea.
+
 ## Que se configura en Smartmailto y que en tu app
 
 Hay dos lados. **En Smartmailto** (panel → *Configuracion del proyecto*) se crean la API key y los secretos, y se configuran el remitente, las reglas de envio y las alertas del proyecto. **En tu app** van las variables de abajo, con estos nombres exactos. La pestaña *Conectar tu app* (`#conectar`) del panel trae la guia paso a paso con los mismos snippets.

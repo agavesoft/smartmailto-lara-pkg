@@ -11,6 +11,7 @@ Remediacion de la auditoria de seguridad `docs/security/SECURITY_AUDIT_2026_11_2
 - **SEC-003 — las alertas del outbox ya no salen por Smartmailto.** Nueva opcion `alerts.mailer` (`SMARTMAILTO_ALERTS_MAILER`; vacio = `MAIL_MAILER`, como antes).
   - Si el mailer resuelto usa el transporte `smartmailto` (directo, primario de un `failover` o en un `roundrobin`), el correo de alerta no se manda, se registra un error en el log y el canal no cuenta como avisado (antes la alerta quedaba en el mismo outbox atascado y el escalon avanzaba como "avisado").
   - **Nota de actualizacion:** si usas `MAIL_MAILER=smartmailto` con el outbox, define `SMARTMAILTO_ALERTS_MAILER` (`ses`, `smtp`) o configura Teams. Sin ninguno de los dos, el escalon se reintenta y registra el error en cada pasada del worker hasta que haya un canal real.
+- **SEC-004 — advertencia si `SMARTMAILTO_API_URL` no es `https`.** Fuera de `local`/`testing` y de hosts locales, el cliente escribe un `warning` en el log (una vez por proceso y URL, sin el token). No bloquea la llamada: ningun consumidor se rompe.
 
 ## v2.5.0 — 2026-10-08
 
