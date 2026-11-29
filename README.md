@@ -32,6 +32,7 @@ SMARTMAILTO_ENABLED=true                 # false = el SDK no hace nada
 # SMARTMAILTO_OUTBOX_ENABLED=false       # outbox transaccional: eventos garantizados (F-010)
 # SMARTMAILTO_OUTBOX_CONNECTION=         # conexion de BD de tus transacciones (vacio = la default)
 # SMARTMAILTO_ALERTS_MAIL_TO=soporte@agavesoft.com.mx
+# SMARTMAILTO_ALERTS_MAILER=             # mailer de las alertas (vacio = MAIL_MAILER; nunca `smartmailto`)
 # SMARTMAILTO_ALERTS_TEAMS_WEBHOOK_URL=  # webhook de un flujo de Workflows de Power Automate
 ```
 
@@ -312,6 +313,7 @@ php artisan migrate
 SMARTMAILTO_OUTBOX_ENABLED=true
 SMARTMAILTO_OUTBOX_CONNECTION=           # la conexion de tus transacciones (vacio = la default)
 SMARTMAILTO_ALERTS_MAIL_TO=soporte@agavesoft.com.mx
+SMARTMAILTO_ALERTS_MAILER=ses                      # obligatorio si MAIL_MAILER=smartmailto (vacio = MAIL_MAILER)
 SMARTMAILTO_ALERTS_TEAMS_WEBHOOK_URL=https://...   # webhook de un flujo de Workflows de Power Automate
 ```
 
@@ -357,7 +359,8 @@ DB::transaction(function () use ($order) {
 
 - Filas sin acuse: **una** alerta a los 15 min ("N pendientes, la mas vieja de hace X, ultimo error"), recordatorios a 1 h, 4 h, 12 h, 24 h y 48 h con conteos actualizados, **un solo resumen** a las 72 h de las filas que se rindieron y **"recuperado"** cuando ya no queda nada atrasado.
 - Rechazos definitivos: alerta inmediata agrupada por plantilla; los siguientes de la misma plantilla se juntan en ventanas de 15 min.
-- Canales: correo (`alerts.mail_to`, con el mailer de tu app) y Teams (`alerts.teams_webhook_url`, tarjeta adaptable). Siempre quedan tambien en el log. Un escalon que no sale por ningun canal se reintenta en la siguiente pasada.
+- Canales: correo (`alerts.mail_to`, con `alerts.mailer` o, si esta vacio, el mailer default de tu app) y Teams (`alerts.teams_webhook_url`, tarjeta adaptable). Siempre quedan tambien en el log. Un escalon que no sale por ningun canal se reintenta en la siguiente pasada.
+- **Si tu app usa `MAIL_MAILER=smartmailto`** (Fase 0), define `SMARTMAILTO_ALERTS_MAILER` con un mailer independiente (`ses`, `smtp`) o configura Teams: la alerta de "Smartmailto no responde" no puede salir por Smartmailto. El SDK no manda el correo por un mailer con el transporte `smartmailto` (directo, primario de un `failover` o dentro de un `roundrobin`), lo registra como error en el log y no lo cuenta como avisado.
 - Sin datos personales: conteos, edades, llaves y codigos de error.
 
 **Adjuntos con el outbox (J12):** hasta **1 MB** por archivo van dentro del mensaje (cifrados en la fila). Uno mas grande va por URL firmada que Smartmailto descarga al aceptar el envio:

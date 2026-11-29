@@ -680,3 +680,72 @@ test('fromDisk rechaza al llamar un disco sin URLs temporales', function () {
 
     expect(fn () => Attachment::fromDisk('privado', 'a.pdf'))->toThrow(InvalidArgumentException::class, 'temporary URLs');
 });
+
+// SM-SEC-2026-002 (SEC-003): la alerta de una caida no sale por el mailer `smartmailto` (el sistema caido).
+function obUnackedStep(): int
+{
+    return (int) app(Outbox::class)->alertTable()->where('type', 'unacked')->value('next_step');
+}
+
+test('SEC-003: con MAIL_MAILER=smartmailto y sin Teams la alerta no entra al outbox ni avanza el escalon', function () {
+    config([
+        'mail.mailers.smartmailto' => ['transport' => 'smartmailto'],
+        'mail.default' => 'smartmailto',
+        'smartmailto.alerts.teams_webhook_url' => null,
+    ]);
+    obServer();
+    obTrack();
+    Log::spy();
+
+    obAt(16);
+    obWork();
+
+    expect(obRows())->toHaveCount(1)
+        ->and(obRows()->first()->kind)->toBe('track')
+        ->and(obUnackedStep())->toBe(0);
+    Log::shouldHaveReceived('error')->withArgs(fn (string $message) => str_contains($message, 'SMARTMAILTO_ALERTS_MAILER'));
+
+    // Con un mailer de alertas independiente la misma alerta sale en la siguiente pasada.
+    config(['smartmailto.alerts.mailer' => 'array']);
+    obAt(17);
+    obWork();
+
+    expect(obMails())->toBe(['[FF] 1 fila(s) del outbox de Smartmailto sin acuse'])
+        ->and(obRows())->toHaveCount(1)
+        ->and(obUnackedStep())->toBe(1);
+});
+
+test('SEC-003: con MAIL_MAILER=smartmailto y Teams la alerta sale solo por Teams', function () {
+    config(['mail.mailers.smartmailto' => ['transport' => 'smartmailto'], 'mail.default' => 'smartmailto']);
+    obServer();
+    obTrack();
+
+    obAt(16);
+    obWork();
+
+    expect(obTeams())->toBe(1)
+        ->and(obRows())->toHaveCount(1)
+        ->and(obUnackedStep())->toBe(1);
+});
+
+test('SEC-003: un failover con smartmailto de primario se detecta; con smartmailto solo de respaldo no', function () {
+    config([
+        'mail.mailers.smartmailto' => ['transport' => 'smartmailto'],
+        'mail.mailers.cadena' => ['transport' => 'failover', 'mailers' => ['smartmailto', 'array']],
+        'mail.mailers.respaldo' => ['transport' => 'failover', 'mailers' => ['array', 'smartmailto']],
+        'mail.default' => 'cadena',
+        'smartmailto.alerts.teams_webhook_url' => null,
+    ]);
+    obServer();
+    obTrack();
+
+    obAt(16);
+    obWork();
+    expect(obMails())->toBe([])->and(obUnackedStep())->toBe(0);
+
+    // El failover arma su propio transporte `array` (no el del mailer `array`): se mide por el escalon.
+    config(['mail.default' => 'respaldo']);
+    obAt(17);
+    obWork();
+    expect(obUnackedStep())->toBe(1)->and(obRows())->toHaveCount(1);
+});

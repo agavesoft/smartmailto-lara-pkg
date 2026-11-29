@@ -172,7 +172,8 @@ class OutboxAlerts
     }
 
     /**
-     * Correo y Teams. true si salio por algun canal, o si no hay canales (entonces solo queda el log).
+     * Correo y Teams. true si salio por algun canal, o si no hay canales (entonces solo queda el log). El correo
+     * sale por `alerts.mailer` (null = el default de la app) y nunca por un mailer que use Smartmailto.
      *
      * @param  array<string, string|int>  $facts
      */
@@ -191,12 +192,20 @@ class OutboxAlerts
         $sent = false;
 
         if ($mailTo) {
-            try {
-                $text = $subject."\n\n".collect($facts)->map(fn ($value, $key) => "{$key}: {$value}")->implode("\n");
-                $this->app->make('mail.manager')->mailer()->raw($text, fn ($message) => $message->to($mailTo)->subject($subject));
-                $sent = true;
-            } catch (Throwable $e) {
-                $this->app->make('log')->error('Smartmailto outbox alert mail failed: '.class_basename($e));
+            $mailer = (string) ($this->app->make('config')->get('smartmailto.alerts.mailer') ?: $this->app->make('config')->get('mail.default'));
+
+            if ($this->sendsThroughSmartmailto($mailer)) {
+                // SM-SEC-2026-002 (SEC-003): la alerta de "Smartmailto no responde" no puede salir por Smartmailto
+                // (quedaria en el mismo outbox atascado). No cuenta como enviada: el escalon no avanza por correo.
+                $this->app->make('log')->error("Smartmailto outbox alert mail skipped: mailer \"{$mailer}\" sends through Smartmailto. Set SMARTMAILTO_ALERTS_MAILER (smartmailto.alerts.mailer) to an independent mailer (ses, smtp) or configure Teams.");
+            } else {
+                try {
+                    $text = $subject."\n\n".collect($facts)->map(fn ($value, $key) => "{$key}: {$value}")->implode("\n");
+                    $this->app->make('mail.manager')->mailer($mailer)->raw($text, fn ($message) => $message->to($mailTo)->subject($subject));
+                    $sent = true;
+                } catch (Throwable $e) {
+                    $this->app->make('log')->error('Smartmailto outbox alert mail failed: '.class_basename($e));
+                }
             }
         }
 
@@ -209,6 +218,25 @@ class OutboxAlerts
         }
 
         return $sent;
+    }
+
+    /**
+     * true si el mailer usa el transporte `smartmailto`: directo, como primario de un `failover` o en un
+     * `roundrobin`. Un failover que solo cae a smartmailto como respaldo no se marca (su primario es independiente).
+     */
+    private function sendsThroughSmartmailto(string $mailer, int $depth = 0): bool
+    {
+        $config = (array) $this->app->make('config')->get("mail.mailers.{$mailer}", []);
+        $transport = $config['transport'] ?? null;
+        $members = array_values((array) ($config['mailers'] ?? []));
+
+        return match (true) {
+            $transport === 'smartmailto' => true,
+            $depth > 3 => false,
+            $transport === 'failover' => $members !== [] && $this->sendsThroughSmartmailto((string) $members[0], $depth + 1),
+            $transport === 'roundrobin' => array_filter($members, fn ($member) => $this->sendsThroughSmartmailto((string) $member, $depth + 1)) !== [],
+            default => false,
+        };
     }
 
     /**
