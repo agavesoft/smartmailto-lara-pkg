@@ -1,5 +1,14 @@
 # Changelog
 
+## Sin publicar — security-fix SM-SEC-2026-002 (2026-11-29)
+
+Remediacion de la auditoria de seguridad `docs/security/SECURITY_AUDIT_2026_11_29.md`. Sin cambios de contrato HTTP con el servidor ni de la API publica.
+
+- **SEC-001 — el job de la cola va cifrado.** `DeliverToSmartmailto` implementa `ShouldBeEncrypted`: el payload (PII, `secrets` de un solo uso, HTML, adjuntos, headers) ya no queda en claro en `jobs`, Redis/SQS, Horizon ni `failed_jobs`.
+  - **Nota de actualizacion:** los procesos que encolan y los workers deben compartir la **misma `APP_KEY`** (para rotarla, `APP_PREVIOUS_KEYS`). Un worker con otra llave no puede leer el job y lo marca fallido.
+  - Los jobs encolados en claro antes de actualizar se siguen procesando (Laravel acepta ambos formatos).
+  - README: `failed_jobs` necesita `queue:prune-failed`; el borrado ARCO del SDK no alcanza la cola.
+
 ## v2.5.0 — 2026-10-08
 
 - F-010 (eventos garantizados), compatible hacia atras: el outbox viene **apagado** (`SMARTMAILTO_OUTBOX_ENABLED=false`) y sin el todo sigue igual. **Requiere un servidor con F-010** (acuse con llave, `GET /api/send/{key}`, `POST /api/send/external`, `POST /api/outbox/heartbeat`, `POST /api/contacts/link`).

@@ -8,6 +8,7 @@ use Agavesoft\Smartmailto\Mail\MessageEvents;
 use Agavesoft\Smartmailto\SmartmailtoClient;
 use DateTimeInterface;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
 
@@ -18,8 +19,12 @@ use Illuminate\Queue\InteractsWithQueue;
  * `retry_hours`. Un rechazo (4xx) no se reintenta: se marca fallido y se dispara
  * SmartmailtoDeliveryFailed. Es seguro reintentar porque cada llamada lleva su event_id o
  * idempotency key: Smartmailto descarta los duplicados.
+ *
+ * SM-SEC-2026-002 (SEC-001): cifrado con APP_KEY en la cola y en `failed_jobs` (lleva PII, `secrets` de un
+ * solo uso, HTML, adjuntos y headers). Los procesos que encolan y los workers deben compartir APP_KEY; los
+ * jobs encolados en claro antes de este cambio se siguen procesando (Laravel acepta ambos formatos).
  */
-class DeliverToSmartmailto implements ShouldQueue
+class DeliverToSmartmailto implements ShouldBeEncrypted, ShouldQueue
 {
     use InteractsWithQueue, Queueable;
 

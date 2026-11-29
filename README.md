@@ -37,6 +37,12 @@ SMARTMAILTO_ENABLED=true                 # false = el SDK no hace nada
 
 Por default **cada llamada se encola despues del commit** de la transaccion en curso: necesitas un worker de cola corriendo (`php artisan queue:work`). Con la cola `sync` la llamada se hace una sola vez al terminar el commit, sin reintentos; una falla dispara `SmartmailtoDeliveryFailed`. Para reintentos reales usa una cola de verdad (`database`, `redis`). Con `SMARTMAILTO_QUEUE=false` las llamadas son sincronas y lanzan `SmartmailtoException` si fallan.
 
+**El job de la cola va cifrado con `APP_KEY`** (`ShouldBeEncrypted`): lleva correos, atributos, `secrets` (ligas de un solo uso), HTML, adjuntos y headers, asi que no queda en claro en la tabla `jobs`, en Redis/SQS, en Horizon ni en `failed_jobs`.
+
+- Los procesos que encolan (web) y los workers deben tener **la misma `APP_KEY`**. Para rotarla sin perder jobs en vuelo usa `APP_PREVIOUS_KEYS` con la llave anterior hasta que la cola se vacie.
+- Los jobs encolados en claro por una version anterior del SDK se siguen procesando.
+- `failed_jobs` no tiene retencion: programa `php artisan queue:prune-failed --hours=...`. El borrado ARCO del SDK (`smartmailto:outbox:prune --contact`) no alcanza `jobs`/`failed_jobs`; si una persona pide cancelacion, purga tambien sus jobs fallidos (o vacia `failed_jobs`).
+
 ## Que se configura en Smartmailto y que en tu app
 
 Hay dos lados. **En Smartmailto** (panel → *Configuracion del proyecto*) se crean la API key y los secretos, y se configuran el remitente, las reglas de envio y las alertas del proyecto. **En tu app** van las variables de abajo, con estos nombres exactos. La pestaña *Conectar tu app* (`#conectar`) del panel trae la guia paso a paso con los mismos snippets.
