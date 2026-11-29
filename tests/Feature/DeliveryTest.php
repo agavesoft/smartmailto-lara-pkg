@@ -10,10 +10,14 @@ use Agavesoft\Smartmailto\Identity;
 use Agavesoft\Smartmailto\Jobs\DeliverToSmartmailto;
 use Agavesoft\Smartmailto\SmartmailtoClient;
 use Illuminate\Contracts\Queue\Job;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
 
 function runDelivery(DeliverToSmartmailto $job): Job
 {
@@ -154,4 +158,62 @@ test('un envio vencido (410) no se reintenta y avisa para mandarlo directo', fun
     $job->failed(SmartmailtoException::rejected('expired', 410));
 
     Event::assertDispatched(SmartmailtoDeliveryFailed::class, fn ($e) => $e->key === 'ff:recibo:9' && $e->status === 410);
+});
+
+// SM-SEC-2026-002 (SEC-001): el job viaja cifrado con APP_KEY en el backend de la cola (y en failed_jobs).
+function sqlQueue(): void
+{
+    config([
+        'queue.connections.database' => ['driver' => 'database', 'connection' => null, 'table' => 'jobs', 'queue' => 'default', 'retry_after' => 90, 'after_commit' => false],
+        'smartmailto.queue_connection' => 'database',
+    ]);
+    Schema::create('jobs', function (Blueprint $table) {
+        $table->id();
+        $table->string('queue')->index();
+        $table->longText('payload');
+        $table->unsignedTinyInteger('attempts');
+        $table->unsignedInteger('reserved_at')->nullable();
+        $table->unsignedInteger('available_at');
+        $table->unsignedInteger('created_at');
+    });
+}
+
+test('SEC-001: el payload en la cola no lleva en claro el correo ni los secrets de un solo uso', function () {
+    sqlQueue();
+
+    Smartmailto::track('cuenta_creada', Identity::user(7, 'ana.sintetica@example.com'), ['plan' => 'pro'],
+        eventId: 'ff:cuenta_creada:7', secrets: ['activation_url' => 'https://ff.test/activar/tok-sintetico-123']);
+
+    $row = DB::table('jobs')->sole();
+    $command = json_decode($row->payload, true)['data']['command'];
+
+    expect(DeliverToSmartmailto::class)->toImplement(ShouldBeEncrypted::class)
+        ->and($row->payload)->not->toContain('ana.sintetica')->not->toContain('tok-sintetico-123')->not->toContain('cuenta_creada')
+        ->and($command)->not->toStartWith('O:');
+
+    $job = unserialize(decrypt($command));
+    expect($job)->toBeInstanceOf(DeliverToSmartmailto::class)
+        ->and($job->body['email'])->toBe('ana.sintetica@example.com')
+        ->and($job->body['secrets'])->toBe(['activation_url' => 'https://ff.test/activar/tok-sintetico-123']);
+});
+
+test('SEC-001: el worker entrega el job cifrado y uno encolado en claro antes del cambio', function () {
+    sqlQueue();
+    Http::fake(['*' => Http::response(['ok' => true], 202)]);
+
+    Smartmailto::track('cuenta_creada', Identity::user(7, 'ana.sintetica@example.com'), eventId: 'ff:cuenta_creada:7');
+    Smartmailto::track('cuenta_creada', Identity::user(8, 'beto.sintetico@example.com'), eventId: 'ff:cuenta_creada:8');
+
+    // El segundo simula un job de una version anterior del SDK: comando serializado sin cifrar.
+    $legacy = DB::table('jobs')->orderByDesc('id')->first();
+    $payload = json_decode($legacy->payload, true);
+    $payload['data']['command'] = serialize(unserialize(decrypt($payload['data']['command'])));
+    DB::table('jobs')->where('id', $legacy->id)->update(['payload' => json_encode($payload)]);
+
+    $this->artisan('queue:work', ['connection' => 'database', '--once' => true])->assertSuccessful();
+    $this->artisan('queue:work', ['connection' => 'database', '--once' => true])->assertSuccessful();
+
+    expect(DB::table('jobs')->count())->toBe(0);
+    Http::assertSentCount(2);
+    Http::assertSent(fn ($request) => $request['event_id'] === 'ff:cuenta_creada:8');
 });

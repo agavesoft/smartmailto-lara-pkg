@@ -105,6 +105,11 @@ return [
      */
     'alerts' => [
         'mail_to' => env('SMARTMAILTO_ALERTS_MAIL_TO', 'soporte@agavesoft.com.mx'),
+
+        // Mailer de Laravel para el correo de alerta (null = MAIL_MAILER). Nunca sale por un mailer con el
+        // transporte `smartmailto` (la alerta de una caida no puede ir por el sistema caido): usa ses o smtp.
+        'mailer' => env('SMARTMAILTO_ALERTS_MAILER'),
+
         'teams_webhook_url' => env('SMARTMAILTO_ALERTS_TEAMS_WEBHOOK_URL'),
     ],
 

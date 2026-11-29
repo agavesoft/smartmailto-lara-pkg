@@ -1,5 +1,20 @@
 # Changelog
 
+## Sin publicar — security-fix SM-SEC-2026-002 (2026-11-29)
+
+Remediacion de la auditoria de seguridad `docs/security/SECURITY_AUDIT_2026_11_29.md`. Sin cambios de contrato HTTP con el servidor ni de la API publica.
+
+- **SEC-001 — el job de la cola va cifrado.** `DeliverToSmartmailto` implementa `ShouldBeEncrypted`: el payload (PII, `secrets` de un solo uso, HTML, adjuntos, headers) ya no queda en claro en `jobs`, Redis/SQS, Horizon ni `failed_jobs`.
+  - **Nota de actualizacion:** los procesos que encolan y los workers deben compartir la **misma `APP_KEY`** (para rotarla, `APP_PREVIOUS_KEYS`). Un worker con otra llave no puede leer el job: va a `failed_jobs` con `DecryptException` **sin** disparar `SmartmailtoDeliveryFailed`.
+  - Los jobs encolados en claro antes de actualizar se siguen procesando (Laravel acepta ambos formatos).
+  - README: `failed_jobs` necesita `queue:prune-failed`; el borrado ARCO del SDK no alcanza la cola.
+- **SEC-003 — las alertas del outbox ya no salen por Smartmailto.** Nueva opcion `alerts.mailer` (`SMARTMAILTO_ALERTS_MAILER`; vacio = `MAIL_MAILER`, como antes).
+  - Si el mailer resuelto usa el transporte `smartmailto` (directo, primario de un `failover` o en un `roundrobin`), los **avisos de caida** (filas sin acuse, resumen de 72 h) no se mandan por correo y se registra un error en el log. Antes quedaban en el mismo outbox atascado y el escalon avanzaba como "avisado". Con Teams, el aviso sale solo por Teams. Sin Teams, queda como "sin canales" (solo log, un error por escalon, sin reintentos en cada pasada).
+  - Los rechazos 422 y el "recuperado" siguen saliendo por ese mailer, porque Smartmailto responde. Antes el aviso de caida llegaba tarde (al drenarse el outbox tras la recuperacion); ahora por correo llega el "recuperado".
+  - **Nota de actualizacion:** si usas `MAIL_MAILER=smartmailto` con el outbox, define `SMARTMAILTO_ALERTS_MAILER` (`ses`, `smtp`) o configura Teams para recibir los avisos de caida.
+- **SEC-004 — advertencia si `SMARTMAILTO_API_URL` no es `https`.** Fuera de `local`/`testing` y de hosts que no salen a internet (loopback, IPs privadas, nombres sin punto, `*.test`, `*.localhost`, `*.internal`), o si la URL no tiene esquema, el cliente escribe un `warning` en el log (una vez por proceso y URL, sin el token). No bloquea la llamada: ningun consumidor se rompe.
+- **Documentacion (SEC-006, SEC-009, SEC-010, SEC-011) y `.gitignore` (SEC-008):** el README advierte que el destino por default de las alertas es el soporte de Agavesoft (el default no cambia), que `$response` de los eventos de falla puede traer datos enviados, que las rutas de adjuntos deben ser confiables y que `fakePull()` es solo para pruebas. `.gitignore` excluye `.env` y `.env.*` (salvo `.env.example` y `.env.testing`).
+
 ## v2.5.0 — 2026-10-08
 
 - F-010 (eventos garantizados), compatible hacia atras: el outbox viene **apagado** (`SMARTMAILTO_OUTBOX_ENABLED=false`) y sin el todo sigue igual. **Requiere un servidor con F-010** (acuse con llave, `GET /api/send/{key}`, `POST /api/send/external`, `POST /api/outbox/heartbeat`, `POST /api/contacts/link`).
