@@ -30,6 +30,10 @@ Registro de conocimiento pendiente de sincronizar al repo de conocimiento.
 
 <!-- Entradas creadas por /agave-capturar (sin F-XXX asociado) -->
 
+### SM-PAT-2026-004 — Patching del SDK (prerelease)
+
+- `docs/pending/patching-2026-11-29-sdk-prerelease.md` (2026-11-29) — scan completo composer: sin cambios aplicables (directas al dia, audit limpio en L12/PHP 8.2 y L13/PHP 8.4), phpunit/paratest bloqueadas por Pest, PHP 8.2 y Laravel 12 Naranja documentados para Jose, Dependabot no consultado
+
 ## Historial de cosechas
 
 | Fecha | Commit | Tema | Origen | Procesado por |
