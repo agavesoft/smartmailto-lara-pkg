@@ -40,11 +40,11 @@ Por default **cada llamada se encola despues del commit** de la transaccion en c
 
 **El job de la cola va cifrado con `APP_KEY`** (`ShouldBeEncrypted`): lleva correos, atributos, `secrets` (ligas de un solo uso), HTML, adjuntos y headers, asi que no queda en claro en la tabla `jobs`, en Redis/SQS, en Horizon ni en `failed_jobs`.
 
-- Los procesos que encolan (web) y los workers deben tener **la misma `APP_KEY`**. Para rotarla sin perder jobs en vuelo usa `APP_PREVIOUS_KEYS` con la llave anterior hasta que la cola se vacie.
+- Los procesos que encolan (web) y los workers deben tener **la misma `APP_KEY`**. Para rotarla sin perder jobs en vuelo usa `APP_PREVIOUS_KEYS` con la llave anterior hasta que la cola se vacie. Un worker con otra llave no puede descifrar el job: Laravel lo manda a `failed_jobs` (`DecryptException`) **sin** disparar `SmartmailtoDeliveryFailed`.
 - Los jobs encolados en claro por una version anterior del SDK se siguen procesando.
 - `failed_jobs` no tiene retencion: programa `php artisan queue:prune-failed --hours=...`. El borrado ARCO del SDK (`smartmailto:outbox:prune --contact`) no alcanza `jobs`/`failed_jobs`; si una persona pide cancelacion, purga tambien sus jobs fallidos (o vacia `failed_jobs`).
 
-**`SMARTMAILTO_API_URL` debe ser `https://`.** Con `http://` el token y los datos viajan en claro: fuera de los ambientes `local`/`testing` y de hosts locales (`localhost`, `127.*`, `::1`, `*.test`, `*.localhost`) el SDK escribe una advertencia en el log (una vez por proceso, sin el token). La llamada no se bloquea.
+**`SMARTMAILTO_API_URL` debe ser `https://`.** Con `http://` el token y los datos viajan en claro: fuera de los ambientes `local`/`testing` y de hosts que no salen a internet (loopback, IPs privadas, nombres sin punto como servicios de Docker/K8s, `*.test`, `*.localhost`, `*.internal`) el SDK escribe una advertencia en el log (una vez por proceso, sin el token). La llamada no se bloquea.
 
 ## Que se configura en Smartmailto y que en tu app
 
@@ -362,7 +362,7 @@ DB::transaction(function () use ($order) {
 - Filas sin acuse: **una** alerta a los 15 min ("N pendientes, la mas vieja de hace X, ultimo error"), recordatorios a 1 h, 4 h, 12 h, 24 h y 48 h con conteos actualizados, **un solo resumen** a las 72 h de las filas que se rindieron y **"recuperado"** cuando ya no queda nada atrasado.
 - Rechazos definitivos: alerta inmediata agrupada por plantilla; los siguientes de la misma plantilla se juntan en ventanas de 15 min.
 - Canales: correo (`alerts.mail_to`, con `alerts.mailer` o, si esta vacio, el mailer default de tu app) y Teams (`alerts.teams_webhook_url`, tarjeta adaptable). Siempre quedan tambien en el log. Un escalon que no sale por ningun canal se reintenta en la siguiente pasada.
-- **Si tu app usa `MAIL_MAILER=smartmailto`** (Fase 0), define `SMARTMAILTO_ALERTS_MAILER` con un mailer independiente (`ses`, `smtp`) o configura Teams: la alerta de "Smartmailto no responde" no puede salir por Smartmailto. El SDK no manda el correo por un mailer con el transporte `smartmailto` (directo, primario de un `failover` o dentro de un `roundrobin`), lo registra como error en el log y no lo cuenta como avisado.
+- **Si tu app usa `MAIL_MAILER=smartmailto`** (Fase 0), define `SMARTMAILTO_ALERTS_MAILER` con un mailer independiente (`ses`, `smtp`) o configura Teams: la alerta de "Smartmailto no responde" no puede salir por Smartmailto. Los avisos de caida (filas sin acuse y resumen de 72 h) no salen por un mailer con el transporte `smartmailto` (directo, primario de un `failover` o dentro de un `roundrobin`): el SDK registra un error en el log y, si tampoco hay Teams, el aviso queda solo en el log (una vez por escalon). Los rechazos y el "recuperado" si salen por ese mailer, porque Smartmailto esta respondiendo.
 - Sin datos personales: conteos, edades, llaves y codigos de error.
 - **Destino por default:** si no defines `SMARTMAILTO_ALERTS_MAIL_TO`, las alertas van a `soporte@agavesoft.com.mx` (soporte de Agavesoft). Eso manda a un tercero el nombre de tu app, conteos, llaves de idempotencia, event ids, link ids y codigos de error. Si tu app no es de Agavesoft, define tu propio destino. No armes llaves con correos ni otros datos personales.
 

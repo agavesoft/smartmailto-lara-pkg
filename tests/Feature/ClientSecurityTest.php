@@ -30,6 +30,16 @@ test('SEC-004: con http fuera de local/testing advierte una vez, sin el token, y
         && str_contains($message, 'https') && ! str_contains($message, 'mf_live_test'))->once();
 });
 
+test('SEC-004: una IP publica por http advierte y una URL sin esquema advierte con mensaje claro', function () {
+    app()->detectEnvironment(fn () => 'production');
+
+    insecureClient('http://203.0.113.10')->post('track', ['event' => 'x']);
+    insecureClient('smartmailto-sec004-e.example.com')->post('track', ['event' => 'x']);
+
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $message) => str_contains($message, 'http://203.0.113.10'))->once();
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $message) => str_contains($message, 'has no scheme'))->once();
+});
+
 test('SEC-004: con https no advierte', function () {
     app()->detectEnvironment(fn () => 'production');
 
@@ -48,6 +58,11 @@ test('SEC-004: hosts locales y ambientes local/testing no advierten', function (
 })->with([
     'localhost' => ['production', 'http://localhost:8000'],
     'loopback' => ['production', 'http://127.0.0.1:8080'],
+    'loopback ipv6' => ['production', 'http://[::1]:8080'],
+    'ip privada' => ['production', 'http://10.0.4.12'],
+    'ip privada 192.168' => ['production', 'http://192.168.1.20:8000'],
+    'servicio docker/k8s' => ['production', 'http://smartmailto-api:8000'],
+    'host.docker.internal' => ['production', 'http://host.docker.internal:8000'],
     'herd .test' => ['production', 'http://smartmailto-sec004.test'],
     '.localhost' => ['production', 'http://api.sec004.localhost'],
     'ambiente local' => ['local', 'http://smartmailto-sec004-c.example.com'],

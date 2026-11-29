@@ -105,15 +105,26 @@ class SmartmailtoClient
 
         $scheme = strtolower((string) parse_url($apiUrl, PHP_URL_SCHEME));
         $host = strtolower(trim((string) parse_url($apiUrl, PHP_URL_HOST), '[]'));
-        $localHost = in_array($host, ['localhost', '::1'], true) || str_starts_with($host, '127.')
-            || str_ends_with($host, '.test') || str_ends_with($host, '.localhost');
 
-        if ($scheme === 'https' || $localHost || ! function_exists('app') || app()->environment('local', 'testing')) {
+        if ($scheme === 'https' || ($scheme !== '' && self::isPrivateHost($host)) || ! function_exists('app') || app()->environment('local', 'testing')) {
             return;
         }
 
         // Sin el token ni la ruta: solo esquema y host.
-        app('log')->warning("Smartmailto: SMARTMAILTO_API_URL uses \"{$scheme}://{$host}\" instead of https; the API token and data travel unencrypted.");
+        app('log')->warning($scheme === ''
+            ? 'Smartmailto: SMARTMAILTO_API_URL has no scheme; use https://.'
+            : "Smartmailto: SMARTMAILTO_API_URL uses \"{$scheme}://{$host}\" instead of https; the API token and data travel unencrypted.");
+    }
+
+    /** Hosts que no salen a internet: loopback, IPs privadas, nombres sin punto (Docker/K8s), .test/.localhost/.internal. */
+    private static function isPrivateHost(string $host): bool
+    {
+        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
+            return filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false;
+        }
+
+        return $host !== '' && (! str_contains($host, '.') || str_ends_with($host, '.test')
+            || str_ends_with($host, '.localhost') || str_ends_with($host, '.internal'));
     }
 
     /** @return array<string, mixed> */

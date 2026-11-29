@@ -687,7 +687,12 @@ function obUnackedStep(): int
     return (int) app(Outbox::class)->alertTable()->where('type', 'unacked')->value('next_step');
 }
 
-test('SEC-003: con MAIL_MAILER=smartmailto y sin Teams la alerta no entra al outbox ni avanza el escalon', function () {
+function obSkipped(): Closure
+{
+    return fn (string $message) => str_contains($message, 'alert mail skipped') && str_contains($message, 'SMARTMAILTO_ALERTS_MAILER');
+}
+
+test('SEC-003: con MAIL_MAILER=smartmailto y sin Teams el aviso de caida no entra al outbox: solo log, una vez por escalon', function () {
     config([
         'mail.mailers.smartmailto' => ['transport' => 'smartmailto'],
         'mail.default' => 'smartmailto',
@@ -699,20 +704,45 @@ test('SEC-003: con MAIL_MAILER=smartmailto y sin Teams la alerta no entra al out
 
     obAt(16);
     obWork();
-
-    expect(obRows())->toHaveCount(1)
-        ->and(obRows()->first()->kind)->toBe('track')
-        ->and(obUnackedStep())->toBe(0);
-    Log::shouldHaveReceived('error')->withArgs(fn (string $message) => str_contains($message, 'SMARTMAILTO_ALERTS_MAILER'));
-
-    // Con un mailer de alertas independiente la misma alerta sale en la siguiente pasada.
-    config(['smartmailto.alerts.mailer' => 'array']);
     obAt(17);
     obWork();
 
-    expect(obMails())->toBe(['[FF] 1 fila(s) del outbox de Smartmailto sin acuse'])
-        ->and(obRows())->toHaveCount(1)
+    // Sin canal util queda como "sin canales": el escalon avanza y el error sale una sola vez (no en cada pasada).
+    expect(obRows())->toHaveCount(1)
+        ->and(obRows()->first()->kind)->toBe('track')
         ->and(obUnackedStep())->toBe(1);
+    Log::shouldHaveReceived('error')->withArgs(obSkipped())->once();
+
+    // Con un mailer de alertas independiente el siguiente escalon sale por correo.
+    config(['smartmailto.alerts.mailer' => 'array']);
+    obAt(61);
+    obWork();
+
+    expect(obMails())->toBe(['[FF] Recordatorio: 1 fila(s) del outbox de Smartmailto sin acuse'])
+        ->and(obRows())->toHaveCount(1)
+        ->and(obUnackedStep())->toBe(2);
+    Log::shouldHaveReceived('error')->withArgs(obSkipped())->once();
+});
+
+test('SEC-003: un rechazo 422 (Smartmailto responde) si sale por el mailer smartmailto', function () {
+    config([
+        'mail.mailers.smartmailto' => ['transport' => 'smartmailto'],
+        'mail.default' => 'smartmailto',
+        'smartmailto.alerts.teams_webhook_url' => null,
+    ]);
+    obServer(fn (string $path) => match (true) {
+        $path === 'send' => Http::response(['message' => 'invalid', 'errors' => ['data.folio' => ['x']]], 422),
+        str_starts_with($path, 'send/') => Http::response(['idempotency_key' => 'x', 'status' => 'not_found', 'sent_at' => null], 404),
+        default => null,
+    });
+    obSend('ff:recibo:1');
+    Log::spy();
+
+    obWork();
+
+    Log::shouldNotHaveReceived('error', [Mockery::on(obSkipped())]);
+    expect(app(Outbox::class)->alertTable()->where('type', 'rejected:recibo')->value('count'))->toBe(0)
+        ->and(obRows()->where('kind', 'send')->where('status', 'pending'))->toHaveCount(1);
 });
 
 test('SEC-003: con MAIL_MAILER=smartmailto y Teams la alerta sale solo por Teams', function () {
@@ -738,14 +768,17 @@ test('SEC-003: un failover con smartmailto de primario se detecta; con smartmail
     ]);
     obServer();
     obTrack();
+    Log::spy();
 
     obAt(16);
     obWork();
-    expect(obMails())->toBe([])->and(obUnackedStep())->toBe(0);
+    expect(obMails())->toBe([])->and(obRows())->toHaveCount(1);
+    Log::shouldHaveReceived('error')->withArgs(obSkipped())->once();
 
-    // El failover arma su propio transporte `array` (no el del mailer `array`): se mide por el escalon.
+    // El failover arma su propio transporte `array` (no el del mailer `array`): se mide por el log.
     config(['mail.default' => 'respaldo']);
-    obAt(17);
+    obAt(61);
     obWork();
-    expect(obUnackedStep())->toBe(1)->and(obRows())->toHaveCount(1);
+    expect(obUnackedStep())->toBe(2)->and(obRows())->toHaveCount(1);
+    Log::shouldHaveReceived('error')->withArgs(obSkipped())->once();
 });
