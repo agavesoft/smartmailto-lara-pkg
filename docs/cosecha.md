@@ -34,6 +34,10 @@ Registro de conocimiento pendiente de sincronizar al repo de conocimiento.
 
 - `docs/pending/patching-2026-11-29-sdk-prerelease.md` (2026-11-29) — scan completo composer: sin cambios aplicables (directas al dia, audit limpio en L12/PHP 8.2 y L13/PHP 8.4), phpunit/paratest bloqueadas por Pest, PHP 8.2 y Laravel 12 Naranja documentados para Jose, Dependabot no consultado
 
+### SM-SEC-2026-002 — Security-fix del SDK (prerelease)
+
+- `docs/pending/security-fix-2026-11-29-sdk-prerelease.md` (2026-11-29) — remediacion del audit 2026-11-29: SEC-001 job de cola cifrado (`ShouldBeEncrypted`, APP_KEY consistente), SEC-003 `alerts.mailer` y avisos de caida fuera del mailer `smartmailto`, SEC-004 advertencia por http; SEC-006/008-011 documentados; SEC-002/005 diferidos (contrato v2), SEC-006 default para Jose, SEC-007 rebota a patching; suite 206/206
+
 ## Historial de cosechas
 
 | Fecha | Commit | Tema | Origen | Procesado por |
